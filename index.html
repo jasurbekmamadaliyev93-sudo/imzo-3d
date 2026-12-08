@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMZO 3D xonalar</title>
+<style>
+  body { margin: 0; background: #141414; color: #eee; font-family: Segoe UI, Arial, sans-serif; }
+  header { padding: 28px 24px 8px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  p { margin: 0; color: #aaa; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; padding: 24px; }
+  a.k { display: block; background: #1f1f1f; border-radius: 14px; overflow: hidden; color: inherit; text-decoration: none;
+        border: 1px solid #2c2c2c; }
+  a.k:hover { border-color: #c9a86a; }
+  a.k img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #222; }
+  a.k div { padding: 14px 16px; }
+  a.k b { display: block; font-size: 19px; margin-bottom: 4px; }
+  a.k span { color: #999; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>IMZO 3D xonalar</h1><p>Xonani tanlang. Quest shlemida "ENTER VR" ni bosib, ichida yuring.</p></header>
+<main id="r"></main>
+<script>
+fetch("xonalar.json").then((r) => r.json()).then((list) => {
+  const m = document.getElementById("r");
+  for (const x of list) {
+    const a = document.createElement("a");
+    a.className = "k";
+    a.href = "xona.html?x=" + encodeURIComponent(x.id);
+    const img = document.createElement("img");
+    img.src = "xonalar/" + encodeURIComponent(x.id) + "/prev.jpg";
+    img.alt = "";
+    const d = document.createElement("div");
+    const b = document.createElement("b");
+    b.textContent = x.nomi;
+    const s = document.createElement("span");
+    s.textContent = x.izoh || "";
+    d.append(b, s);
+    a.append(img, d);
+    m.appendChild(a);
+  }
+});
+</script>
+</body>
+</html>

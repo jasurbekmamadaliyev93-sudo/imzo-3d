@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>IMZO 3D xona</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #fff; font-family: Segoe UI, Arial, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; }
+  #yuk { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+         gap: 14px; background: #111; font-size: 20px; z-index: 5; }
+  #yuk .bar { width: 260px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+  #yuk .bar i { display: block; height: 100%; width: 0; background: #c9a86a; }
+  #top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: center; z-index: 3; }
+  #top a { color: #fff; text-decoration: none; background: rgba(0,0,0,.55); padding: 8px 14px; border-radius: 18px; }
+  #nom { background: rgba(0,0,0,.55); padding: 8px 14px; border-radius: 18px; }
+  #yordam { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: rgba(0,0,0,.55);
+            padding: 8px 16px; border-radius: 16px; font-size: 14px; text-align: center; z-index: 3; }
+  #VRButton, button.vr { font-size: 16px !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="yuk"><div id="yuktxt">Xona yuklanmoqda...</div><div class="bar"><i id="yukbar"></i></div></div>
+<div id="top"><a href="./">&larr; Xonalar</a><span id="nom"></span></div>
+<div id="yordam">Quest: pastdagi "ENTER VR" tugmasini bosing. Chap joystik: yurish, o'ng joystik: burilish.<br>
+Kompyuter: sichqoncha bilan suring, W A S D yoki strelkalar bilan yuring.</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRButton } from "three/addons/webxr/VRButton.js";
+
+const id = new URLSearchParams(location.search).get("x") || "xona1-yotoqxona";
+const dir = `xonalar/${encodeURIComponent(id)}/`;
+const meta = await (await fetch(dir + "meta.json")).json();
+const royxat = await (await fetch("xonalar.json")).json().catch(() => []);
+const bu = royxat.find((r) => r.id === id);
+document.getElementById("nom").textContent = bu ? bu.nomi : id;
+document.title = (bu ? bu.nomi : id) + " — IMZO 3D";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType("local-floor");
+renderer.xr.setFoveation(0.5);
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 5000);
+const dolly = new THREE.Group();  // foydalanuvchi "turgan joy": yurganda shu suriladi
+dolly.add(camera);
+scene.add(dolly);
+const EYE = 1.6;
+camera.position.set(0, EYE, 0);  // kompyuterda ko'z balandligi; VR'da shlemning o'zi beradi
+
+// Blender (x, y, z-yuqori) -> three (x, z, -y)
+const [bx0, bx1, by0, by1] = meta.chegara;
+const B = { x0: bx0, x1: bx1, z0: -by1, z1: -by0 };
+dolly.position.set(meta.start[0], 0, -meta.start[1]);
+dolly.rotation.y = THREE.MathUtils.degToRad(meta.yuz || 0);
+
+const tl = new THREE.TextureLoader();
+const osmon = tl.load(dir + "osmon.jpg");
+osmon.mapping = THREE.EquirectangularReflectionMapping;
+osmon.colorSpace = THREE.SRGBColorSpace;
+scene.background = osmon;
+// Blender 360 rasmining markazi = deraza tomoni (-Z); three.js'da markaz +X da, shuning uchun 90° buramiz
+scene.backgroundRotation.set(0, Math.PI / 2, 0);
+const atrof = tl.load(dir + "atrof.jpg");  // oyna aksi uchun xonaning 360 rasmi
+atrof.mapping = THREE.EquirectangularReflectionMapping;
+atrof.colorSpace = THREE.SRGBColorSpace;
+
+const bar = document.getElementById("yukbar");
+new GLTFLoader().load(dir + meta.glb, (g) => {
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = (o.material.name || "").toUpperCase();
+    if (n.startsWith("SHISHA")) {
+      o.material = new THREE.MeshBasicMaterial({ color: 0xe8f2f0, transparent: true, opacity: 0.1, depthWrite: false });
+      o.renderOrder = 2;
+    } else if (n.startsWith("OYNA")) {
+      o.material = new THREE.MeshBasicMaterial({ color: 0xffffff, envMap: atrof, reflectivity: 0.92 });
+      o.material.envMapRotation.set(0, Math.PI / 2, 0);
+    } else if (o.material.map) {
+      o.material = new THREE.MeshBasicMaterial({ map: o.material.map });  // yorug'lik teksturada pishgan
+    }
+  });
+  scene.add(g.scene);
+  document.getElementById("yuk").style.display = "none";
+}, (e) => {
+  if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + "%";
+}, (err) => { document.getElementById("yuktxt").textContent = "Yuklashda xato: " + err.message; });
+
+// ---------------------------------------------------------------- kompyuter / telefon boshqaruvi
+let yaw = dolly.rotation.y, pitch = 0, drag = null;
+const keys = {};
+addEventListener("keydown", (e) => { keys[e.code] = true; });
+addEventListener("keyup", (e) => { keys[e.code] = false; });
+renderer.domElement.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; });
+addEventListener("pointerup", () => { drag = null; });
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  yaw = drag.yaw + (e.clientX - drag.x) * 0.004;
+  pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + (e.clientY - drag.y) * 0.004));
+});
+addEventListener("resize", () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ---------------------------------------------------------------- VR: joystik bilan yurish va burilish
+const SPEED = 1.3, M = 0.25;  // m/s, devorgacha qoldiriladigan masofa
+let turnReady = true;
+const head = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
+
+function move(dx, dz) {  // dx: o'ngga, dz: oldinga (metr); bosh yo'nalishi bo'yicha
+  camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  fwd.normalize();
+  right.set(-fwd.z, 0, fwd.x);
+  dolly.position.addScaledVector(fwd, dz).addScaledVector(right, dx);
+}
+
+function clampInside() {  // xonadan chiqib ketmaslik
+  camera.getWorldPosition(head);
+  const cx = Math.min(Math.max(head.x, B.x0 + M), B.x1 - M);
+  const cz = Math.min(Math.max(head.z, B.z0 + M), B.z1 - M);
+  dolly.position.x += cx - head.x;
+  dolly.position.z += cz - head.z;
+}
+
+function snapTurn(angle) {  // bosh turgan nuqta atrofida burish
+  camera.getWorldPosition(head);
+  dolly.position.sub(head).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(head);
+  dolly.rotation.y += angle;
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const session = renderer.xr.getSession();
+  if (session) {
+    camera.rotation.set(0, 0, 0);
+    for (const src of session.inputSources) {
+      const gp = src.gamepad;
+      if (!gp || gp.axes.length < 4) continue;
+      const ax = gp.axes[2], ay = gp.axes[3];
+      if (src.handedness === "left") {
+        if (Math.abs(ax) > 0.15 || Math.abs(ay) > 0.15) move(ax * SPEED * dt, -ay * SPEED * dt);
+      } else if (src.handedness === "right") {
+        if (Math.abs(ax) > 0.7 && turnReady) { snapTurn(ax > 0 ? -Math.PI / 6 : Math.PI / 6); turnReady = false; }
+        if (Math.abs(ax) < 0.3) turnReady = true;
+      }
+    }
+  } else {
+    dolly.rotation.y = yaw;
+    camera.rotation.set(pitch * -1, 0, 0, "YXZ");
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    if (f || s) move(s * SPEED * dt, f * SPEED * dt);
+  }
+  clampInside();
+  renderer.render(scene, camera);
+});
+renderer.xr.addEventListener("sessionstart", () => { document.getElementById("yordam").style.display = "none"; });
+renderer.xr.addEventListener("sessionend", () => { document.getElementById("yordam").style.display = ""; yaw = dolly.rotation.y; });
+</script>
+</body>
+</html>
